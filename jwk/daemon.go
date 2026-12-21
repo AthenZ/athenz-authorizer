@@ -25,6 +25,15 @@ import (
 	"github.com/pkg/errors"
 )
 
+// minRSAModulusBits is the minimum RSA modulus size accepted when parsing JWK Sets.
+// jwx v3.1+ rejects RSA keys smaller than 2048 bits by default, which makes the whole
+// JWK Set fetch fail when Athenz serves legacy 1024-bit keys.
+const minRSAModulusBits = 1024
+
+func init() {
+	jwk.Configure(jwk.WithMinRSAModulusBits(minRSAModulusBits))
+}
+
 // Daemon represents the daemon to retrieve jwk from Athenz.
 type Daemon interface {
 	Start(ctx context.Context) <-chan error
