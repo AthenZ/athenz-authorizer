@@ -20,6 +20,7 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/rsa"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -426,6 +427,50 @@ func Test_jwkd_Update(t *testing.T) {
 					got = vk.KeyType()
 					if got != jwa.RSA() {
 						return errors.Errorf("Unexpected key type from urls: %v", got)
+					}
+					return nil
+				},
+			}
+		}(),
+		func() test {
+			rk, err := rsa.GenerateKey(rand.Reader, 1024)
+			if err != nil {
+				t.Fatal(err)
+			}
+			jk, err := jwk.Import(rk.Public())
+			if err != nil {
+				t.Fatal(err)
+			}
+			set := jwk.NewSet()
+			if err := set.AddKey(jk); err != nil {
+				t.Fatal(err)
+			}
+			b, err := json.Marshal(set)
+			if err != nil {
+				t.Fatal(err)
+			}
+			srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(http.StatusOK)
+				_, _ = w.Write(b)
+			}))
+
+			return test{
+				name: "Update success with 1024-bit RSA key",
+				fields: fields{
+					athenzJwksURL: srv.URL,
+					client:        srv.Client(),
+					keys:          &sync.Map{},
+				},
+				args: args{
+					ctx: context.Background(),
+				},
+				checkFunc: func(j *jwkd) error {
+					val, ok := j.keys.Load(j.athenzJwksURL)
+					if !ok {
+						return errors.New("keys is empty")
+					}
+					if got := val.(jwk.Set).Len(); got != 1 {
+						return errors.Errorf("Unexpected key count: %d", got)
 					}
 					return nil
 				},
